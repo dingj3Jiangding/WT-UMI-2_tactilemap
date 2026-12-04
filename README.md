@@ -78,10 +78,35 @@ Local machine:
 
 ```bash
 bash scripts/pace/sync_to_pace.sh            # copy source to PACE (one way, nothing remote is deleted); --dry-run to preview
-bash scripts/pace/download_from_pace.sh      # list remote runs
-bash scripts/pace/download_from_pace.sh probe_<jobid>   # fetch into runs/pace/
+bash scripts/pace/download_from_pace.sh --index                 # one-row-per-run summary table
+bash scripts/pace/download_from_pace.sh --list                  # runs on PACE with total size
+bash scripts/pace/download_from_pace.sh --files probe_<jobid>   # files of one run with sizes
+bash scripts/pace/download_from_pace.sh probe_<jobid>           # summary only: manifest.json + plots
+bash scripts/pace/download_from_pace.sh --what replay probe_<jobid>   # + trajectory.npz, then:
 .venv/bin/python scripts/view_probe.py runs/pace/probe_<jobid>
 ```
+
+Downloads are filtered so large experiment data stays on PACE unless you ask for it. `--what` takes a comma-separated choice:
+
+| Choice | Files |
+|---|---|
+| `summary` (default) | `manifest.json` and `*.png` |
+| `replay` | summary plus `trajectory.npz` (enough for `view_probe.py` and `render_video.py`) |
+| `video` | summary plus `*.mp4` |
+| `map` | summary plus `tactile_layer.npz`, `tactile_cells.ply` and `events.npz` |
+| `all` | every file in the run |
+
+`--include GLOB` adds files, `--max-size 20M` skips anything larger whatever was selected, and `--dry-run` previews the transfer.
+
+To look at results without copying them, mount PACE's `runs/` read-only (needs `sudo apt install sshfs` once). Files are read over the network only when opened:
+
+```bash
+bash scripts/pace/mount_runs.sh              # runs/pace_mount -> PACE runs/ (read-only)
+.venv/bin/python scripts/view_probe.py runs/pace_mount/probe_<jobid>
+bash scripts/pace/mount_runs.sh unmount
+```
+
+Every probe run and every video render rebuilds `index.csv` in its runs directory: one row per run with the date, GPU, Slurm job, commit, probe outcomes, map metrics and size. The table is rebuilt from the manifests rather than appended to, so concurrent jobs cannot corrupt it. `download_from_pace.sh --index` fetches PACE's table (a few KB) and prints it. `python scripts/build_index.py runs --print` does the same for local runs.
 
 PACE (`ssh pace`):
 

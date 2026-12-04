@@ -3,6 +3,8 @@
 Example:
     MUJOCO_GL=egl python scripts/render_video.py runs/demo                 # runs/demo/probe_1080p60.mp4
     MUJOCO_GL=egl python scripts/render_video.py runs/demo --fps 120 --speed 0.5 --output slowmo.mp4
+    # a run on the read-only PACE mount: write the video somewhere local
+    MUJOCO_GL=egl python scripts/render_video.py runs/pace_mount/probe_123 --output runs/probe_123.mp4
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ import sys
 import time
 from pathlib import Path
 
+from tactile_map.eval.index import build_index
 from tactile_map.eval.video import VideoComposer, write_video
 from tactile_map.sim.recording import Trajectory
 from tactile_map.sim.rig import build_model
@@ -45,6 +48,10 @@ def main():
 
     frames = write_video(composer, output, fps=args.fps, speed=args.speed, crf=args.crf, progress=progress)
     print(f"\nwrote {output}: {frames} frames, {frames / args.fps:.1f} s at {args.fps} fps")
+    try:
+        build_index(run.parent)  # refresh has_video / size_mb
+    except OSError as error:  # e.g. a read-only sshfs mount of PACE runs
+        print(f"index not updated ({error})")
 
 
 if __name__ == "__main__":

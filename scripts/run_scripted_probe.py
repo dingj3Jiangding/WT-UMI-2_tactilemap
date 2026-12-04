@@ -16,13 +16,17 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import json
+import os
+import socket
 import subprocess
 import time
+from datetime import datetime, timezone
 from importlib import metadata
 from pathlib import Path
 
 import numpy as np
 
+from tactile_map.eval.index import build_index
 from tactile_map.eval.metrics import tactile_metrics
 from tactile_map.eval.viz import save_ply, save_projections
 from tactile_map.map import TactileVoxelMap
@@ -130,8 +134,17 @@ def main():
         snapshots.append(renderer.render("oblique", "tactile map (green free, red occupied)", tmap=tmap))
         snapshots.append(renderer.render("side", "tactile map, side view", tmap=tmap))
         tile(snapshots, columns=3).save(output / "snapshots.png")
+    gpu = ""
+    if rig.device.startswith("cuda"):
+        import torch
+        gpu = torch.cuda.get_device_name(0)
     manifest = {
-        "schema_version": 2,
+        "schema_version": 3,
+        "run_name": output.name,
+        "created_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "host": socket.gethostname(),
+        "gpu": gpu,
+        "slurm_job_id": os.environ.get("SLURM_JOB_ID"),
         "scene": str(Path(scene.path).resolve()),
         "scene_boxes": [dataclasses.asdict(b) for b in scene.boxes],
         "grid": {"origin_m": list(scene.grid.origin_m), "voxel_size_m": scene.grid.voxel_size_m,
@@ -153,8 +166,9 @@ def main():
         "elapsed_s": round(time.time() - started, 2),
     }
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2, default=float) + "\n", encoding="utf-8")
+    build_index(output.parent)
     print(json.dumps(metrics, indent=2))
-    print(f"wrote {output}")
+    print(f"wrote {output} (index: {output.parent / 'index.csv'})")
 
 
 if __name__ == "__main__":
