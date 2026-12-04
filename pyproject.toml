@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tactile-map"
+version = "0.1.0"
+description = "Tactile evidence layer on top of the WT-UMI Part 2 voxel map, with MuJoCo tactile probing simulation"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "wtumi-recon",
+  "mjlab",
+  "numpy",
+  "scipy>=1.15",
+  "PyYAML>=6,<7",
+  "matplotlib>=3.8,<4",
+]
+
+[project.optional-dependencies]
+cu130 = ["torch>=2.14.0"]
+test = ["pytest>=8.4"]
+
+[tool.uv]
+# mjviser>=0.0.17 pulls mujoco-core 4.x, which overwrites the mujoco 3.16 package
+# files that mjlab needs. 0.0.14 is the version in mjlab's own uv.lock at 4ce3a21.
+# open3d 0.20 only ships glibc 2.35 Linux wheels; PACE (RHEL 9) has glibc 2.34.
+# rgbd2voxel was validated on PACE with open3d 0.19.
+constraint-dependencies = ["mjviser==0.0.14", "open3d>=0.19,<0.20"]
+
+[tool.uv.sources]
+wtumi-recon = { path = "../WT-UMI-2_rgbd2voxel", editable = true }
+mjlab = { git = "https://github.com/wognl0402/unitree_rl_mjlab", rev = "4ce3a21acc0c3d4dff50e56f0863c82df71b38c6" }
+warp-lang = { index = "nvidia", marker = "sys_platform != 'darwin'" }
+torch = [{ index = "pytorch-cu130", extra = "cu130", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+url = "https://pypi.org/simple"
+
+[[tool.uv.index]]
+name = "nvidia"
+url = "https://pypi.nvidia.com/"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+markers = ["sim: builds the mjlab/MuJoCo-Warp simulation (slow)"]
+addopts = "-m 'not sim'"

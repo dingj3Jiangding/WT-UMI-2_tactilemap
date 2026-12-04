@@ -1,0 +1,73 @@
+# Low tunnel for tactile probing. Same schema as WT-UMI-2_rgbd2voxel scenes:
+# box position_m is the centre, size_m the full size, world +Z up, tunnel along +Y.
+# The robot kneels at the origin facing +Y. The ceiling steps down from 1.05 m to
+# 0.85 m at y = 0.45 m, the walls' inner faces are at x = +-0.57 m and a block
+# (top at z = 0.35 m) sits on the floor ahead and to the right.
+schema_version: 1
+scene_name: low_tunnel
+environment:
+  objects:
+  - name: floor
+    type: box
+    position_m: [0, 1.0, -0.05]
+    size_m: [2.0, 4.0, 0.1]
+    color_rgba: [0.55, 0.57, 0.6, 1]
+  - name: left_wall
+    type: box
+    position_m: [-0.62, 1.0, 0.6]
+    size_m: [0.1, 4.0, 1.2]
+    color_rgba: [0.65, 0.7, 0.76, 1]
+  - name: right_wall
+    type: box
+    position_m: [0.62, 1.0, 0.6]
+    size_m: [0.1, 4.0, 1.2]
+    color_rgba: [0.8, 0.76, 0.68, 1]
+  - name: ceiling_high
+    type: box
+    position_m: [0, -0.275, 1.1]
+    size_m: [1.6, 1.45, 0.1]
+    color_rgba: [0.5, 0.55, 0.62, 1]
+  - name: ceiling_low
+    type: box
+    position_m: [0, 1.725, 0.9]
+    size_m: [1.6, 2.55, 0.1]
+    color_rgba: [0.42, 0.48, 0.6, 1]
+  - name: block
+    type: box
+    position_m: [0.25, 0.55, 0.175]
+    size_m: [0.3, 0.3, 0.35]
+    color_rgba: [0.95, 0.65, 0.1, 1]
+camera:
+  width: 320
+  height: 240
+  fovy_degrees: 65
+  depth_trunc_m: 4.0
+  position_in_rig_m: [0, 0.15, 0.8]
+  target_in_rig_m: [0, 1.5, 0.4]
+torso:
+  enabled: false
+reconstruction:
+  backend: uniform
+  origin_m: [-1.0, -0.8, -0.2]
+  volume_length_m: 3.2
+  resolution: 128
+  sdf_trunc_m: 0.06
+occupancy:
+  enabled: true
+  resolution: 128
+  pixel_stride: 2
+trajectory:
+- id: start
+  timestamp_s: 0.0
+  position_m: [0.0, 0.0, 0.0]
+  yaw_degrees: 0.0
+- id: look_left
+  timestamp_s: 0.5
+  position_m: [0.0, 0.0, 0.0]
+  yaw_degrees: 15.0
+held_out:
+- id: overview
+  timestamp_s: 1.0
+  eye: [0.0, -0.6, 0.95]
+  target: [0.0, 1.2, 0.3]
+  up: [0, 0, 1]

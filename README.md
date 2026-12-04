@@ -1,0 +1,131 @@
+# WT-UMI 2.0 tactile map
+
+A tactile evidence layer on top of the WT-UMI Part 2 voxel map, plus a MuJoCo simulation that produces link-level tactile observations from a Unitree G1 probing a low tunnel with its arms. This is the map interface and sensing stage only. It does not optimize probing actions (TO/RL), control locomotion, or run on hardware.
+
+## Layout and dependencies
+
+```
+WT-UMI-2/
+  WT-UMI-2_rgbd2voxel/   visual mapping (sibling checkout, installed editable)
+  tactile-map/           this project
+```
+
+- `wtumi-recon` (rgbd2voxel) is installed from `../WT-UMI-2_rgbd2voxel`. Its `EvidenceOccupancyGrid`, `load_occupancy` and scene YAML loader are used as-is; nothing in that repository is modified.
+- `mjlab` comes from the team fork `wognl0402/unitree_rl_mjlab` at `4ce3a21` (`feature/tactile_arm`), which provides the G1 model and arm skin sensors.
+- `mjviser` is pinned to 0.0.14. Newer versions pull `mujoco-core` 4.x, which overwrites the MuJoCo 3.16 files mjlab needs and crashes `mj_forward`.
+- `open3d` is pinned below 0.20. The 0.20 Linux wheels need glibc 2.35, but PACE (RHEL 9) has 2.34; rgbd2voxel was validated on PACE with 0.19.
+
+```bash
+uv sync --python 3.12 --extra cu130 --extra test
+```
+
+## Run, watch and record
+
+```bash
+# 1. Simulate the scripted probes (about 20 s on the RTX 4060). Writes the map, a recording and metrics.
+MUJOCO_GL=egl .venv/bin/python scripts/run_scripted_probe.py --output runs/demo
+
+# 2. Watch it in the native MuJoCo viewer (needs a display; do not set MUJOCO_GL here).
+.venv/bin/python scripts/view_probe.py runs/demo                       # replay, loops
+.venv/bin/python scripts/run_scripted_probe.py --output runs/live --viewer   # or watch live while simulating
+
+# 3. Render a 1080p60 video with a status panel (about 1 min).
+MUJOCO_GL=egl .venv/bin/python scripts/render_video.py runs/demo       # runs/demo/probe_1080p60.mp4
+```
+
+The output directory must not exist. Other options:
+
+- `--occupancy path/to/occupancy.npz` starts from an rgbd2voxel visual map of the same scene. Its grid must match the scene's `reconstruction`/`occupancy` settings.
+- `--device cpu` runs without a GPU, about 5x slower than real time.
+- `--snapshots` also writes a still-image summary.
+- `--viewer-speed 2` plays the live viewer at 2x.
+
+`render_video.py` takes `--fps 120`, `--speed 0.5` (slow motion), `--width/--height` and `--crf`.
+
+Replay keys in the viewer:
+
+| Key | Action |
+|---|---|
+| Space | Pause or resume |
+| Right / Left | Jump forward or back 1 s |
+| Up / Down | Double or halve the speed |
+| Backspace | Restart |
+| M | Show or hide the map cells |
+
+The mouse controls are the standard MuJoCo ones.
+
+| Output | Contents |
+|---|---|
+| `trajectory.npz` | Per control step: time, `qpos`, phase, probe, link forces, contacts and changed map cells. Replay and video need only this file and plain MuJoCo, so a cluster run can be watched elsewhere. |
+| `tactile_layer.npz` | Tactile layer (`wtumi-tactile-evidence-v1`) on the visual grid |
+| `events.npz` | Every loaded contact (time, link, position, surface normal, force, unexpected flag) and every unsensed contact |
+| `projections.png` | Top/side/front projections of tactile free and occupied cells over ground truth |
+| `tactile_cells.ply` | Tactile cell centres, green free and red occupied |
+| `probe_1080p60.mp4` | Written by `render_video.py`: oblique and side views with the map growing, plus link forces, map counters and a probe timeline |
+| `manifest.json` | Scene boxes, grid, settings, targets, per-probe logs, metrics, map summary and versions |
+
+## Running on PACE-ICE
+
+The same scripts run headless on PACE. Simulate and render on a GPU node, then download the run directory. Replay and video work locally from `trajectory.npz`.
+
+On PACE:
+
+- Code lives in `~/projects/tactile-map`, next to `~/projects/WT-UMI-2_rgbd2voxel`. The relative dependency path is the same as locally.
+- The environment, caches, logs and runs live on scratch, `/storage/ice1/5/0/$USER/tactile-map/`, because the environment alone is about 8 GB.
+- `scripts/pace/pace_env.sh` sets these paths, loads `python/3.12.5` and selects EGL.
+
+Local machine:
+
+```bash
+bash scripts/pace/sync_to_pace.sh            # copy source to PACE (one way, nothing remote is deleted); --dry-run to preview
+bash scripts/pace/download_from_pace.sh      # list remote runs
+bash scripts/pace/download_from_pace.sh probe_<jobid>   # fetch into runs/pace/
+.venv/bin/python scripts/view_probe.py runs/pace/probe_<jobid>
+```
+
+PACE (`ssh pace`):
+
+```bash
+cd ~/projects/WT-UMI-2_rgbd2voxel && git pull      # keep the visual-mapping dependency current
+cd ~/projects/tactile-map
+bash scripts/pace/setup_env.sh                       # once, and again after pyproject.toml/uv.lock change
+sbatch scripts/pace/probe_job.sbatch                 # GPU tests + scripted probe + 1080p60 video
+squeue -u $USER                                      # job state
+tail -f /storage/ice1/5/0/$USER/tactile-map/logs/tactile-probe-<jobid>.out
+```
+
+The job requests one GPU on a node with the `cuda13` feature. That excludes the AMD MI210/R9700 nodes and the CUDA 12 V100/RTX 6000 nodes, and matches the `cu130` PyTorch build. Arguments after the script name are passed to `run_scripted_probe.py`.
+
+The SSH host `pace` uses connection sharing (`ControlMaster`, `ControlPersist 8h` in `~/.ssh/config`). Log in once with `ssh pace` (password and Duo), and later `ssh`/`rsync` calls reuse that connection. `ssh -O check pace` shows whether it is alive; `ssh -O exit pace` closes it.
+
+## Map model
+
+`TactileVoxelMap` keeps the rgbd2voxel grid conventions: a cubic grid of `resolution^3` cells over `[origin, origin + resolution * voxel_size)`, xyz axes, C order and floor indexing.
+
+- **Visual layer:** read-only `free_count` and `hit_count` taken from an `EvidenceOccupancyGrid` or an `occupancy.npz`.
+- **Tactile layer:** `tactile_hit_count`, `tactile_free_count` and sparse per-cell contact records (count, max force, last time, link, normal), saved separately so the visual file stays a valid v1 occupancy file.
+- **Fused view:** occupied if any source has hit evidence, otherwise free if any source has free evidence, otherwise unknown. This is the same "occupied evidence wins" rule as rgbd2voxel. `source` is a bitmask: `RGBD = 1`, `TACTILE = 2`.
+- **Contact:** `integrate_contact` marks the cells within `sigma_m` of a loaded contact occupied. It flags the contact as unexpected when its cell was free and not occupied. Cancelling the action is the caller's decision.
+- **Sweep:** `integrate_sweep` marks free only the space a sensorized capsule actually occupied while it reported no contact. Each cell carries a 3x3x3 lattice of samples. The cell becomes free once all 27 samples have been inside some non-contacting capsule. Absence of contact never clears space outside the link.
+- **Queries for planners and policies:** `state_at`, `source_at`, `unknown_mask`, `free_mask`, `distance_to_occupied` (Euclidean distance transform, recomputed lazily) and `local_crop`.
+
+## Simulation
+
+- **Scene:** `scenes/low_tunnel/scene.yaml` uses the rgbd2voxel scene schema. The same file can be captured by rgbd2voxel and gives the evaluation ground truth.
+- **Robot:** the G1 has its floating base removed and kneels with its pelvis leaning 30 degrees, facing +Y. Body gravity compensation stands in for a gravity feed-forward term, so the PD arm tracks scripted targets.
+- **Contact classes:**
+  - *Sensed:* the eight arm capsules with skin in the tactile_arm branch (upper arm, forearm, wrist and hand on each side). They produce map evidence.
+  - *Support:* the legs, which rest on the floor.
+  - *Unsensed:* pelvis, torso and head. Their contacts with the environment are logged as violations and never written to the map.
+- **Readout:** an extra contact sensor per sensed capsule reports position and normal, because the skin sensor does not expose the normal. Contacts below 0.5 N are ignored.
+- **Scripted probe:** `sim/probe_script.py` is a test driver, not a probing policy.
+  - Each probe first moves the hand, with minimum-jerk timing, to a pre-contact point in space expected to be free. It then advances in a straight line at 8 cm/s towards a goal beyond the expected surface, and holds there.
+  - Joint targets come from warm-started damped least-squares IK, which ignores collisions.
+  - The motion stops at a 20 N link force, or at an unexpected contact. The arm then retraces its path back to the kneeling pose.
+
+## Checks
+
+```bash
+.venv/bin/python -m pytest -q          # CPU: map, fusion, rgbd2voxel compatibility, scene and ground truth
+.venv/bin/python -m pytest -q -m sim   # mjlab simulation: pose, free-space reach, ceiling contact geometry
+```
