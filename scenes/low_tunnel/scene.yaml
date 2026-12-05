@@ -38,12 +38,15 @@ environment:
     size_m: [0.3, 0.3, 0.35]
     color_rgba: [0.95, 0.65, 0.1, 1]
 camera:
-  width: 320
-  height: 240
-  fovy_degrees: 65
+  # Mirrors the G1 head camera of the tactile simulation (robot kneeling at the origin, facing +Y):
+  # tactile-map renders from the robot model itself; these values let rgbd2voxel's own rig
+  # capture reproduce the same viewpoint. fovy 58 deg matches a RealSense D435 vertical FOV.
+  width: 640
+  height: 480
+  fovy_degrees: 58
   depth_trunc_m: 4.0
-  position_in_rig_m: [0, 0.15, 0.8]
-  target_in_rig_m: [0, 1.5, 0.4]
+  position_in_rig_m: [0.0, 0.3709, 0.8288]
+  target_in_rig_m: [0.0, 1.6674, 0.0746]
 torso:
   enabled: false
 reconstruction:
@@ -56,18 +59,17 @@ occupancy:
   enabled: true
   resolution: 128
   pixel_stride: 2
+# Integration views. tactile-map turns the robot's waist: waist yaw = head_yaw_degrees,
+# waist pitch = -head_pitch_degrees (the G1 has no neck); rgbd2voxel's rig turns the camera.
 trajectory:
-- id: start
-  timestamp_s: 0.0
-  position_m: [0.0, 0.0, 0.0]
-  yaw_degrees: 0.0
-- id: look_left
-  timestamp_s: 0.5
-  position_m: [0.0, 0.0, 0.0]
-  yaw_degrees: 15.0
+- {id: ahead, timestamp_s: 0.0, position_m: [0.0, 0.0, 0.0], yaw_degrees: 0.0}
+- {id: left_30, timestamp_s: 0.1, position_m: [0.0, 0.0, 0.0], yaw_degrees: 0.0, head_yaw_degrees: 30.0}
+- {id: right_30, timestamp_s: 0.2, position_m: [0.0, 0.0, 0.0], yaw_degrees: 0.0, head_yaw_degrees: -30.0}
+- {id: left_55, timestamp_s: 0.3, position_m: [0.0, 0.0, 0.0], yaw_degrees: 0.0, head_yaw_degrees: 55.0}
+- {id: right_55, timestamp_s: 0.4, position_m: [0.0, 0.0, 0.0], yaw_degrees: 0.0, head_yaw_degrees: -55.0}
+- {id: ahead_down, timestamp_s: 0.5, position_m: [0.0, 0.0, 0.0], yaw_degrees: 0.0, head_pitch_degrees: -12.0}
+- {id: ahead_up, timestamp_s: 0.6, position_m: [0.0, 0.0, 0.0], yaw_degrees: 0.0, head_pitch_degrees: 17.0}
+# Evaluation-only views from outside the robot (robot hidden).
 held_out:
-- id: overview
-  timestamp_s: 1.0
-  eye: [0.0, -0.6, 0.95]
-  target: [0.0, 1.2, 0.3]
-  up: [0, 0, 1]
+- {id: overview_behind, timestamp_s: 1.0, eye: [0.0, -0.55, 0.95], target: [0.0, 1.0, 0.35], up: [0, 0, 1]}
+- {id: overview_front, timestamp_s: 1.1, eye: [0.35, 1.8, 0.7], target: [-0.1, 0.3, 0.35], up: [0, 0, 1]}

@@ -16,8 +16,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 COLUMNS = (
-    "run", "created_utc", "host", "gpu", "slurm_job_id", "commit", "dirty", "scene", "stop_force_n",
-    "probes", "completed", "force_limit", "unexpected_stop", "max_force_n", "contact_readings", "unsensed_contacts",
+    "run", "created_utc", "host", "gpu", "slurm_job_id", "commit", "dirty", "scene", "visual_layer", "stop_force_n",
+    "probes", "completed", "force_limit", "unexpected_stop", "unexpected_contacts", "max_force_n", "contact_readings",
+    "unsensed_contacts",
     "tactile_occupied_cells", "occupied_within_one_cell", "tactile_free_cells", "free_false_rate",
     "unknown_resolved", "contact_distance_max_m", "simulated_s", "elapsed_s", "has_trajectory", "has_video", "size_mb",
 )
@@ -51,11 +52,13 @@ def manifest_row(run: Path) -> dict:
         "commit": (commit.get("commit") or "")[:10],
         "dirty": commit.get("dirty", ""),
         "scene": _scene_name(m.get("scene", "")),
+        "visual_layer": Path(m["visual_layer"]).parent.parent.name if m.get("visual_layer") else "",
         "stop_force_n": settings.get("stop_force_n", ""),
         "probes": len(reaches),
         "completed": reasons.count("completed"),
         "force_limit": reasons.count("force_limit"),
         "unexpected_stop": reasons.count("unexpected_contact"),
+        "unexpected_contacts": metrics.get("unexpected_contacts", sum(r.get("unexpected", 0) for r in reaches)),
         "max_force_n": round(max((r.get("max_force_n", 0.0) for r in reaches), default=0.0), 2),
         "contact_readings": sum(r.get("contacts", 0) for r in reaches),
         "unsensed_contacts": sum(r.get("unsensed", 0) for r in reaches) + int(m.get("settle_unsensed_contacts", 0)),
@@ -99,7 +102,8 @@ def build_index(runs_dir, name: str = "index.csv") -> Path:
     return target
 
 
-SHOWN = ("run", "created_utc", "gpu", "probes", "completed", "force_limit", "max_force_n", "tactile_occupied_cells",
+SHOWN = ("run", "created_utc", "scene", "visual_layer", "probes", "completed", "force_limit", "unexpected_stop",
+         "max_force_n", "tactile_occupied_cells",
          "tactile_free_cells", "free_false_rate", "unknown_resolved", "has_trajectory", "has_video", "size_mb")
 
 

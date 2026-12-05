@@ -114,7 +114,7 @@ class VideoComposer:
         n_contacts = int(np.searchsorted(self.contact_steps, step, side="right"))
         n_unexpected = int(np.searchsorted(self.unexpected_steps, step, side="right"))
         rows = (("tactile free cells", n_free, (52, 140, 90)), ("tactile occupied cells", n_occupied, (200, 50, 65)),
-                ("unknown -> known", n_free + n_occupied, (40, 40, 40)), ("contact readings", n_contacts, (40, 40, 40)),
+                ("tactile cells (free + occupied)", n_free + n_occupied, (40, 40, 40)), ("contact readings", n_contacts, (40, 40, 40)),
                 ("unexpected contacts", n_unexpected, (40, 40, 40)),
                 ("unsensed-link contacts", int(self.unsensed_cum[step]), (40, 40, 40)))
         draw.text((x1, top + 18), f"Tactile map ({traj.grid.voxel_size_m * 100:.1f} cm cells)", fill=(25, 25, 25), font=f["body"])

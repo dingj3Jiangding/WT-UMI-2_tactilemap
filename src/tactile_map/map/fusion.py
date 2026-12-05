@@ -4,8 +4,12 @@ Two kinds of evidence:
 
 * ``integrate_contact``: a loaded contact on a sensorized link marks the cells
   touched by a sphere of radius ``sigma_m`` around the contact point occupied.
-  If the contact cell was free and not yet occupied, the contact is reported as
-  unexpected; deciding to cancel an action is left to the caller.
+  The contact is unexpected when the map believed the material behind the
+  contact surface was empty: the cells half a voxel and one voxel inside the
+  surface (against the surface normal) were both free and not occupied. Contact
+  points lie on surfaces, and the air cell in front of a surface is legitimately
+  free, so the contact's own cell is not used. Without a normal, the contact's
+  own cell is checked. Deciding to cancel an action is left to the caller.
 * ``integrate_sweep``: while a sensorized link reports no contact, the volume
   of its collision capsule is empty. Each cell carries a 3x3x3 lattice of
   sample points (corners, edge/face centres and centre). A cell becomes
@@ -81,6 +85,18 @@ def _candidate_cells(spec, low_w, high_w):
     return np.stack(np.meshgrid(*axes, indexing="ij"), axis=-1).reshape(-1, 3)
 
 
+def _believed_empty(tmap: TactileVoxelMap, pos, normal) -> bool:
+    """Did the map (before this contact) call the touched material's location free?"""
+    norm = np.linalg.norm(normal)
+    if np.isfinite(norm) and norm > 1e-9:
+        inward = -normal / norm * tmap.spec.voxel_size_m
+        points = np.stack([pos + 0.5 * inward, pos + inward])
+    else:
+        points = pos[None]
+    states = tmap.state_at(points)
+    return bool((states == FREE).all())
+
+
 def integrate_contact(tmap: TactileVoxelMap, event: ContactEvent) -> ContactResult:
     spec = tmap.spec
     pos = np.asarray(event.pos_w, dtype=np.float64)
@@ -98,9 +114,7 @@ def integrate_contact(tmap: TactileVoxelMap, event: ContactEvent) -> ContactResu
     if not len(candidates):
         return result
     result.cells, result.inside_grid = candidates, bool(inside)
-    if inside:
-        prior = tmap.state[tuple(own)]
-        result.unexpected = bool(prior == FREE)
+    result.unexpected = _believed_empty(tmap, pos, np.asarray(event.normal_w, dtype=np.float64))
     result.new_cells = candidates[tmap.tactile_hit_count[tuple(candidates.T)] == 0]
     mask = np.zeros(spec.shape, dtype=bool)
     mask[tuple(candidates.T)] = True

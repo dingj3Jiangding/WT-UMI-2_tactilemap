@@ -228,4 +228,7 @@ DEFAULT_TARGETS = (
     ProbeTarget("right_down_to_block", "right", pre_w=(0.25, 0.5, 0.58), goal_w=(0.25, 0.5, 0.3)),
     # Forward and up into open space ahead on the right: no contact expected.
     ProbeTarget("right_forward_free", "right", pre_w=(0.25, 0.2, 0.5), goal_w=(0.33, 0.38, 0.68)),
+    # Straight ahead at chest height through space the head camera saw as free. In low_tunnel it is
+    # empty; low_tunnel_glass hides a glass panel at y = 0.72 m here (an "unexpected contact" test).
+    ProbeTarget("right_forward_high", "right", pre_w=(0.15, 0.48, 0.62), goal_w=(0.15, 0.78, 0.62)),
 )

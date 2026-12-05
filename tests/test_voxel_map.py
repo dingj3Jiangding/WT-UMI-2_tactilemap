@@ -66,20 +66,35 @@ def test_contact_sigma_touches_neighbouring_cells():
     assert {tuple(c) for c in result.cells} == {(2, 2, 2), (3, 2, 2)}
 
 
-def test_contact_in_visually_free_cell_is_unexpected_and_wins():
+def test_contact_on_material_where_vision_saw_free_space_is_unexpected_and_wins():
+    # Column (0,0): z cells 0,1 free, 2 occupied. A downward-facing surface at z=0.3 (normal -z):
+    # the material lies above it, in cells 0 and 1, which vision called free.
     tmap = TactileVoxelMap.from_grid(_visual_grid())
-    assert tmap.state_at([.5, .5, 1.5]) == FREE
-    result = integrate_contact(tmap, _contact([.5, .5, 1.5]))
+    result = integrate_contact(tmap, _contact([.5, .5, .3]))
     assert result.unexpected
-    assert tmap.state_at([.5, .5, 1.5]) == OCCUPIED
-    assert tmap.source_at([.5, .5, 1.5]) == RGBD | TACTILE
+    assert tmap.state_at([.5, .5, .3]) == OCCUPIED
+    assert tmap.source_at([.5, .5, .3]) == RGBD | TACTILE
     assert tmap.summary()["tactile_vs_visual_conflict_cells"] == 1
 
 
-def test_contact_in_unknown_or_occupied_cell_is_expected():
+def test_contact_on_a_seen_surface_is_expected_even_from_the_free_cell_in_front():
+    # Vision's hit is cell z=2 (surface between z=1.999 and 2). The contact point sits just inside the
+    # free cell in front of that surface; behind it (along -normal) lies the occupied cell.
+    tmap = TactileVoxelMap.from_grid(_visual_grid())
+    assert tmap.state_at([.5, .5, 1.999]) == FREE
+    assert not integrate_contact(tmap, _contact([.5, .5, 1.999])).unexpected
+
+
+def test_contact_in_unknown_or_occupied_space_is_expected():
     tmap = TactileVoxelMap.from_grid(_visual_grid())
     assert not integrate_contact(tmap, _contact([.5, .5, 2.5])).unexpected
     assert not integrate_contact(tmap, _contact([.5, .5, 4.5])).unexpected
+
+
+def test_contact_without_normal_checks_its_own_cell():
+    tmap = TactileVoxelMap.from_grid(_visual_grid())
+    event = ContactEvent(0.0, "left_hand", np.array([.5, .5, 1.5]), np.zeros(3), 5.0, 0.0)
+    assert integrate_contact(tmap, event).unexpected
 
 
 def test_contact_outside_grid_is_ignored():

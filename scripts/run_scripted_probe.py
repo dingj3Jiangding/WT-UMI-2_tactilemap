@@ -112,6 +112,9 @@ def main():
 
     contact_points = np.array([row[2:5] for row in record.contact_rows], dtype=np.float64).reshape(-1, 3)
     metrics = tactile_metrics(tmap, scene.boxes, contact_points)
+    metrics["unexpected_contacts"] = int(sum(r[9] for r in record.contact_rows))
+    metrics["unexpected_stops"] = sum(r.stop_reason == "unexpected_contact" for r in record.reaches)
+    metrics["visual_layer"] = bool(args.occupancy)
     tmap.save_tactile(output / "tactile_layer.npz")
     recorder.save(output / "trajectory.npz")
     rows = record.contact_rows
@@ -127,7 +130,9 @@ def main():
         unsensed_geom=np.array([r[1] for r in record.unsensed_rows], dtype=np.str_),
         unsensed_force_n=np.array([r[2] for r in record.unsensed_rows], dtype=np.float64),
     )
-    save_projections(tmap, scene.boxes, output / "projections.png", contact_points, title=Path(args.scene).name)
+    unexpected_points = contact_points[np.array([r[9] for r in rows], dtype=bool)] if rows else contact_points
+    save_projections(tmap, scene.boxes, output / "projections.png", contact_points, title=Path(args.scene).name,
+                     unexpected_points=unexpected_points)
     save_ply(tmap, output / "tactile_cells.ply")
     if renderer is not None:
         from tactile_map.eval.render import tile

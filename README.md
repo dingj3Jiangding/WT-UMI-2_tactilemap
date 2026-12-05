@@ -64,6 +64,41 @@ The mouse controls are the standard MuJoCo ones.
 | `probe_1080p60.mp4` | Written by `render_video.py`: oblique and side views with the map growing, plus link forces, map counters and a probe timeline |
 | `manifest.json` | Scene boxes, grid, settings, targets, per-probe logs, metrics, map summary and versions |
 
+## Visual prior and unexpected contacts
+
+The tactile layer can start from a visual map of the same scene, so touch is evaluated against what vision left unknown.
+
+1. `scripts/run_vision_prior.py` renders RGB-D from the kneeling G1's head camera.
+   - The robot and pose are the same as in the tactile simulation, in a ready pose with the forearms raised in front of the chest.
+   - The camera is provisional: on the front of the head, about 30° below horizontal, with a 58° vertical field of view.
+   - The robot looks around by turning its waist; the views come from the scene's `trajectory` (`head_yaw_degrees` sets the waist yaw, `-head_pitch_degrees` the waist pitch).
+2. Robot pixels are masked to zero depth, so the robot's own arms occlude the camera (about 9% of each image). The space behind them stays unknown instead of being carved free.
+3. The frames are written as an rgbd2voxel `wtumi-rgbd-sequence-v1`, and rgbd2voxel reconstructs them unmodified through a schema-3 run config. The output is a TSDF mesh, held-out evaluation and `occupancy.npz` on the scene grid.
+
+```bash
+MUJOCO_GL=egl .venv/bin/python scripts/run_vision_prior.py --output runs/vision_low_tunnel
+MUJOCO_GL=egl .venv/bin/python scripts/run_scripted_probe.py --output runs/touch_with_vision \
+    --occupancy runs/vision_low_tunnel/reconstruction/occupancy.npz
+```
+
+**Unexpected contacts.** A contact is unexpected when the map believed the touched material's location was empty: the cells half a voxel and one voxel behind the contact surface (against its normal) are both free and not occupied. The contact's own cell is deliberately not used. Contact points lie on surfaces, and the air cell in front of a seen surface is legitimately free.
+
+**Hidden-glass test.** `scenes/low_tunnel_glass` is `low_tunnel` plus a glass panel at y = 0.72-0.74 m that the camera never sees. Build vision from `low_tunnel` and touch in `low_tunnel_glass`:
+
+```bash
+MUJOCO_GL=egl .venv/bin/python scripts/run_scripted_probe.py --scene scenes/low_tunnel_glass \
+    --occupancy runs/vision_low_tunnel/reconstruction/occupancy.npz --output runs/touch_glass_with_vision
+```
+
+The fifth probe, `right_forward_high`, pushes the right hand forward through space vision saw as free.
+
+- In `low_tunnel` it completes without contact.
+- In `low_tunnel_glass` its first contact, on the glass face, is flagged unexpected and the arm stops in that control step and retreats.
+- The other four probes behave identically in both scenes.
+- `projections.png` circles unexpected contacts, and `index.csv` gains `visual_layer`, `unexpected_stop` and `unexpected_contacts` columns.
+
+On this scene the robot's self-occlusion lowers the fraction of its reachable workspace that vision sees as free from 55% (camera alone, rgbd2voxel's own rig capture of the same `scene.yaml`) to 48%.
+
 ## Running on PACE-ICE
 
 The same scripts run headless on PACE. Simulate and render on a GPU node, then download the run directory. Replay and video work locally from `trajectory.npz`.
@@ -136,8 +171,11 @@ The SSH host `pace` uses connection sharing (`ControlMaster`, `ControlPersist 8h
 
 ## Simulation
 
-- **Scene:** `scenes/low_tunnel/scene.yaml` uses the rgbd2voxel scene schema. The same file can be captured by rgbd2voxel and gives the evaluation ground truth.
-- **Robot:** the G1 has its floating base removed and kneels with its pelvis leaning 30 degrees, facing +Y. Body gravity compensation stands in for a gravity feed-forward term, so the PD arm tracks scripted targets.
+- **Scene:** `scenes/low_tunnel/scene.yaml` uses the rgbd2voxel scene schema; `scenes/low_tunnel_glass` adds a panel the camera never sees. The same file drives the visual capture (ours or rgbd2voxel's own) and gives the evaluation ground truth.
+- **Robot:** the G1 has its floating base removed and kneels with its pelvis leaning 30 degrees, facing +Y.
+  - It rests in a ready pose, with the forearms raised in front of the chest.
+  - Body gravity compensation stands in for a gravity feed-forward term, so the PD arm tracks scripted targets.
+  - A provisional `head_camera` on `torso_link` provides the visual prior.
 - **Contact classes:**
   - *Sensed:* the eight arm capsules with skin in the tactile_arm branch (upper arm, forearm, wrist and hand on each side). They produce map evidence.
   - *Support:* the legs, which rest on the floor.
@@ -146,11 +184,12 @@ The SSH host `pace` uses connection sharing (`ControlMaster`, `ControlPersist 8h
 - **Scripted probe:** `sim/probe_script.py` is a test driver, not a probing policy.
   - Each probe first moves the hand, with minimum-jerk timing, to a pre-contact point in space expected to be free. It then advances in a straight line at 8 cm/s towards a goal beyond the expected surface, and holds there.
   - Joint targets come from warm-started damped least-squares IK, which ignores collisions.
-  - The motion stops at a 20 N link force, or at an unexpected contact. The arm then retraces its path back to the kneeling pose.
+  - The motion stops at a 20 N link force, or at an unexpected contact. The arm then retraces its path back to the ready pose.
 
 ## Checks
 
 ```bash
 .venv/bin/python -m pytest -q          # CPU: map, fusion, rgbd2voxel compatibility, scene and ground truth
-.venv/bin/python -m pytest -q -m sim   # mjlab simulation: pose, free-space reach, ceiling contact geometry
+.venv/bin/python -m pytest -q -m sim   # mjlab simulation and capture: free-space probe, ceiling contact geometry,
+                                       # visual prior, hidden-glass unexpected-contact stop
 ```
